@@ -2,6 +2,7 @@ import json
 import math
 import time
 from datetime import datetime
+from html import escape
 from pathlib import Path
 
 import joblib
@@ -16,10 +17,10 @@ MODEL_PATH = BASE_DIR / "model" / "model.joblib"
 SCHEMA_PATH = BASE_DIR / "outputs" / "input_schema.json"
 
 st.set_page_config(
-    page_title="RiskGuard · Risk Alert Classifier",
+    page_title="RiskGuard · Customer Risk Assessment",
     page_icon="🛡️",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
 
@@ -32,215 +33,204 @@ def H(html: str) -> str:
 # Illustrations (inline SVG)
 # ----------------------------------------------------------------------------
 HERO_SVG = """
-<svg viewBox="0 0 220 180" xmlns="http://www.w3.org/2000/svg" class="art">
-  <circle class="ring" cx="110" cy="90" r="60" fill="none" stroke="#19C3B1" stroke-width="1.5"/>
-  <circle class="ring r2" cx="110" cy="90" r="60" fill="none" stroke="#19C3B1" stroke-width="1.5"/>
-  <circle cx="110" cy="90" r="78" fill="none" stroke="#22364A" stroke-width="1" stroke-dasharray="3 6"/>
+<svg viewBox="0 0 240 200" xmlns="http://www.w3.org/2000/svg" class="art">
   <g class="float">
-    <path d="M110 34 L156 52 V92 C156 120 134 140 110 150 C86 140 64 120 64 92 V52 Z" fill="#152231" stroke="#19C3B1" stroke-width="3" stroke-linejoin="round"/>
-    <path d="M84 100 A28 28 0 0 1 136 100" fill="none" stroke="#22364A" stroke-width="8" stroke-linecap="round"/>
-    <path class="needle-arc" d="M84 100 A28 28 0 0 1 136 100" fill="none" stroke="#FFB547" stroke-width="8" stroke-linecap="round" pathLength="100"/>
-    <circle cx="110" cy="100" r="5" fill="#E6EEF5"/>
+    <path d="M120 14 L196 42 V104 C196 150 160 178 120 190 C80 178 44 150 44 104 V42 Z"
+          fill="#fff" stroke="#0F2A2E" stroke-width="3.5" stroke-linejoin="round"/>
+    <line x1="68" y1="70" x2="172" y2="70" stroke="#D6E0DE" stroke-width="1.5"/>
+    <line x1="68" y1="100" x2="172" y2="100" stroke="#D6E0DE" stroke-width="1.5"/>
+    <line x1="68" y1="130" x2="172" y2="130" stroke="#D6E0DE" stroke-width="1.5"/>
+    <polyline class="draw" points="72,138 96,118 118,126 140,92 168,70" fill="none"
+              stroke="#0E9F6E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle class="end-dot" cx="168" cy="70" r="7" fill="#E8452C"/>
   </g>
-  <circle cx="34" cy="44" r="4" fill="#FFB547" class="blink"/>
-  <circle cx="194" cy="58" r="3" fill="#FF5A5F" class="blink b2"/>
-  <circle cx="190" cy="150" r="4" fill="#19C3B1" class="blink b3"/>
+  <rect x="8" y="150" width="26" height="26" rx="6" fill="#F2A81D" opacity=".9" class="tilt"/>
+  <circle cx="218" cy="150" r="9" fill="#0E9F6E" opacity=".25"/>
 </svg>
 """
 
 EMPTY_SVG = """
-<svg viewBox="0 0 200 150" xmlns="http://www.w3.org/2000/svg" class="art small">
-  <g class="float">
-    <path d="M100 18 L142 34 V70 C142 96 122 114 100 122 C78 114 58 96 58 70 V34 Z" fill="#152231" stroke="#19C3B1" stroke-width="3" stroke-linejoin="round"/>
-    <path d="M80 70 L94 84 L122 54" fill="none" stroke="#19C3B1" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>
-  </g>
-</svg>
-"""
-
-SCAN_SVG = """
-<svg viewBox="0 0 200 150" xmlns="http://www.w3.org/2000/svg" class="art small">
-  <g>
-    <path d="M100 18 L142 34 V70 C142 96 122 114 100 122 C78 114 58 96 58 70 V34 Z" fill="#152231" stroke="#19C3B1" stroke-width="3" stroke-linejoin="round"/>
-    <rect class="sweep2" x="62" y="36" width="76" height="5" rx="2.5" fill="#19C3B1"/>
-  </g>
-</svg>
-"""
-
-HIGH_ICON = """
-<svg viewBox="0 0 64 70" xmlns="http://www.w3.org/2000/svg" width="64" height="70">
-  <path d="M32 4 L56 13 V34 C56 50 44 61 32 66 C20 61 8 50 8 34 V13 Z" fill="#fff"/>
-  <rect x="29.5" y="20" width="5" height="20" rx="2.5" fill="#D6336C"/>
-  <circle cx="32" cy="49" r="3.4" fill="#D6336C"/>
-</svg>
-"""
-
-LOW_ICON = """
-<svg viewBox="0 0 64 70" xmlns="http://www.w3.org/2000/svg" width="64" height="70">
-  <path d="M32 4 L56 13 V34 C56 50 44 61 32 66 C20 61 8 50 8 34 V13 Z" fill="#fff"/>
-  <path d="M20 35 L28 43 L44 25" fill="none" stroke="#12A57A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<svg viewBox="0 0 160 120" xmlns="http://www.w3.org/2000/svg" class="art small">
+  <rect x="20" y="22" width="120" height="78" rx="10" fill="#fff" stroke="#D6E0DE" stroke-width="2"/>
+  <rect x="34" y="38" width="46" height="8" rx="4" fill="#D6E0DE"/>
+  <rect x="34" y="56" width="92" height="8" rx="4" fill="#E6EEEC"/>
+  <rect x="34" y="72" width="70" height="8" rx="4" fill="#E6EEEC"/>
+  <circle class="end-dot" cx="124" cy="42" r="6" fill="#0E9F6E"/>
 </svg>
 """
 
 # ----------------------------------------------------------------------------
-# Styling
+# Styling: light, report-style look
 # ----------------------------------------------------------------------------
 STATIC_CSS = """
-@import url('https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Nunito+Sans:wght@400;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Manrope:wght@400;600;700;800&display=swap');
 
 @property --num { syntax: '<integer>'; inherits: false; initial-value: 0; }
 
 :root {
-    --bg: #0A1118; --panel: #101A24; --panel2: #152231; --line: #22364A;
-    --text: #E6EEF5; --muted: #8AA0B5;
-    --accent: #19C3B1; --accent2: #2F8CFF; --high: #FF5A5F; --low: #2ED39B; --amber: #FFB547;
+    --bg: #EDF1F0; --card: #FFFFFF; --ink: #0F2A2E; --muted: #5E7378; --line: #D6E0DE;
+    --emerald: #0E9F6E; --vermilion: #E8452C; --amber: #F2A81D;
 }
 
-html, body, .stApp { font-family: 'Nunito Sans', sans-serif; }
-.stApp { background: radial-gradient(1200px 500px at 85% -10%, #0F2B33 0%, var(--bg) 60%); }
+html, body, .stApp { font-family: 'Manrope', sans-serif; color: var(--ink); }
+.stApp { background-color: var(--bg); background-image: radial-gradient(#D3DDDB 1px, transparent 1px); background-size: 22px 22px; }
 header[data-testid="stHeader"] { background: transparent; }
-.block-container { padding-top: 2rem; max-width: 1180px; }
+section[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="collapsedControl"] { display: none !important; }
+.block-container { padding-top: 1.4rem; max-width: 1120px; }
 
-h1, h2, h3, h4, h5 { font-family: 'Sora', sans-serif !important; color: var(--text) !important; letter-spacing: -0.01em; }
-.stMarkdown p, .stMarkdown li { color: var(--text); }
-[data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label { color: var(--text) !important; font-weight: 600; }
+h1, h2, h3, h4, h5 { font-family: 'DM Serif Display', serif !important; font-weight: 400 !important; color: var(--ink) !important; letter-spacing: -0.01em; }
+.stMarkdown p, .stMarkdown li { color: var(--ink); }
+[data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label { color: var(--ink) !important; font-weight: 700; font-size: .9rem; }
 [data-testid="stCaptionContainer"] { color: var(--muted) !important; }
-[data-testid="stMetricLabel"] p { color: var(--muted) !important; }
-[data-testid="stMetricValue"] { color: var(--text) !important; font-family: 'Sora', sans-serif; }
+[data-testid="stWidgetLabel"] [data-testid="stTooltipIcon"] svg { color: var(--muted); }
 
-/* Sidebar */
-section[data-testid="stSidebar"] { background: var(--panel); border-right: 1px solid var(--line); }
-.brand { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px 0; }
-.brand .name { font-family: 'Sora', sans-serif; font-weight: 700; font-size: 1.25rem; color: var(--text); }
-.side-title { font-family: 'Sora', sans-serif; font-weight: 600; color: var(--text); margin: 6px 0 2px 0; }
+/* Top bar */
+.topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 26px; }
+.brand { display: flex; align-items: center; gap: 10px; font-family: 'DM Serif Display', serif; font-size: 1.5rem; color: var(--ink); }
+.status { display: inline-flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: .84rem; font-weight: 700; color: var(--ink); }
+.status i { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); animation: livepulse 1.8s infinite; }
+
+/* Headline */
+.headline { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 26px; }
+.headline .h { font-family: 'DM Serif Display', serif; font-size: 3rem; line-height: 1.08; color: var(--ink); max-width: 640px; }
+.headline .lead { margin-top: 14px; color: var(--muted); font-size: 1.08rem; line-height: 1.55; max-width: 560px; }
+.headline .art-wrap { width: 230px; flex-shrink: 0; }
+svg.art { width: 100%; height: auto; overflow: visible; display: block; }
+svg.art.small { max-width: 160px; margin: 0 auto; }
+
+/* Containers and cards */
+[data-testid="stVerticalBlockBorderWrapper"] { background: var(--card); border-radius: 16px !important; border-color: var(--line) !important; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px; margin-bottom: 16px; animation: fadein .35s ease both; }
+.card.center { text-align: center; }
+.sec { font-family: 'DM Serif Display', serif; font-size: 1.35rem; color: var(--ink); margin: 2px 0 2px 0; }
+.sub { color: var(--muted); font-size: .92rem; margin-bottom: 12px; }
+.empty { text-align: center; padding: 30px 24px; }
+.empty .sub { max-width: 360px; margin: 6px auto 0 auto; }
 
 /* Inputs */
-div[data-baseweb="input"], div[data-baseweb="base-input"] { background: var(--panel2) !important; border-radius: 12px !important; }
+div[data-baseweb="input"], div[data-baseweb="base-input"] { background: #F7FAF9 !important; border-radius: 10px !important; }
 div[data-baseweb="input"] { border: 1px solid var(--line) !important; }
-div[data-baseweb="input"]:focus-within { border-color: var(--accent) !important; box-shadow: 0 0 0 3px rgba(25,195,177,.25); }
-input, textarea { color: var(--text) !important; -webkit-text-fill-color: var(--text) !important; }
+div[data-baseweb="input"]:focus-within { border-color: var(--emerald) !important; box-shadow: 0 0 0 3px rgba(14,159,110,.2); }
+input, textarea { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; }
 button[data-testid="stNumberInputStepDown"], button[data-testid="stNumberInputStepUp"] { background: transparent !important; color: var(--muted) !important; }
-div[data-baseweb="select"] > div { background: var(--panel2) !important; border: 1px solid var(--line) !important; border-radius: 12px !important; color: var(--text) !important; }
-[data-baseweb="popover"] ul { background: var(--panel2) !important; }
-[data-baseweb="popover"] li { color: var(--text) !important; }
-[data-testid="stSlider"] [role="slider"] { background: var(--accent) !important; box-shadow: 0 0 0 4px rgba(25,195,177,.25); }
+div[data-baseweb="select"] > div { background: #F7FAF9 !important; border: 1px solid var(--line) !important; border-radius: 10px !important; color: var(--ink) !important; }
+div[data-baseweb="select"] span, div[data-baseweb="select"] div { color: var(--ink); }
+[data-baseweb="popover"] ul { background: #fff !important; }
+[data-baseweb="popover"] li { color: var(--ink) !important; }
+[data-testid="stSlider"] [role="slider"] { background: var(--emerald) !important; box-shadow: 0 0 0 4px rgba(14,159,110,.2); }
 [data-testid="stSliderThumbValue"], [data-testid="stSliderTickBarMin"], [data-testid="stSliderTickBarMax"] { color: var(--muted) !important; }
-[data-testid="stFileUploader"] section { background: var(--panel2); border: 1px dashed var(--line); border-radius: 14px; }
-[data-testid="stFileUploader"] small, [data-testid="stFileUploader"] span { color: var(--muted); }
+[data-testid="stFileUploader"] section { background: #fff; border: 1.5px dashed var(--line); border-radius: 14px; }
+[data-testid="stExpander"] details { background: var(--card); border: 1px solid var(--line) !important; border-radius: 14px; }
+[data-testid="stExpander"] summary p { color: var(--ink) !important; font-weight: 700; }
+[data-testid="stRadio"] label p { color: var(--ink) !important; }
 
 /* Buttons */
 .stButton > button, .stDownloadButton > button {
-    background: var(--panel2); color: var(--text); border: 1px solid var(--line);
-    border-radius: 12px; font-weight: 700; transition: all .18s ease;
+    background: #fff; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 10px; font-weight: 700; transition: all .16s ease;
 }
-.stButton > button:hover, .stDownloadButton > button:hover { border-color: var(--accent); color: #fff; transform: translateY(-1px); }
-section[data-testid="stSidebar"] .stButton > button { justify-content: flex-start; padding-left: 14px; }
+.stButton > button:hover, .stDownloadButton > button:hover { border-color: var(--ink); color: var(--ink); }
 button[data-testid="stBaseButton-primary"], button[kind="primary"] {
-    background: linear-gradient(135deg, #19C3B1, #2F8CFF) !important; color: #04202A !important;
-    border: none !important; padding: .7rem 1.2rem; font-size: 1.02rem;
-    box-shadow: 0 8px 22px rgba(25,195,177,.3);
+    background: var(--ink) !important; color: #fff !important; border: none !important;
+    padding: .75rem 1.2rem; font-size: 1.02rem; letter-spacing: .01em;
 }
-button[data-testid="stBaseButton-primary"]:hover, button[kind="primary"]:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(25,195,177,.45); }
+button[data-testid="stBaseButton-primary"] p, button[kind="primary"] p { color: #fff !important; }
+button[data-testid="stBaseButton-primary"]:hover, button[kind="primary"]:hover { background: var(--emerald) !important; transform: translateY(-1px); }
 
-/* Tabs */
-.stTabs [data-baseweb="tab-list"] { gap: 4px; }
-.stTabs [data-baseweb="tab"] { color: var(--muted); font-weight: 700; padding: 10px 18px; }
-.stTabs [aria-selected="true"] { color: var(--text) !important; }
-.stTabs [data-baseweb="tab-highlight"] { background: var(--accent) !important; }
-.stTabs [data-baseweb="tab-border"] { background: var(--line) !important; }
+/* Tabs as a pill switch */
+.stTabs [data-baseweb="tab-list"] { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px; gap: 2px; width: fit-content; margin-bottom: 14px; }
+.stTabs [data-baseweb="tab"] { border-radius: 999px; padding: 8px 20px; height: auto; }
+.stTabs [data-baseweb="tab"] p { color: var(--muted) !important; font-weight: 700; }
+.stTabs [aria-selected="true"] { background: var(--ink); }
+.stTabs [aria-selected="true"] p { color: #fff !important; }
+.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none; }
 
-/* Hero */
-.hero {
-    background: linear-gradient(135deg, #0D1F2B 0%, #0F3140 100%);
-    border: 1px solid var(--line); border-radius: 24px; padding: 30px 38px;
-    display: flex; align-items: center; justify-content: space-between; gap: 20px;
-    overflow: hidden; margin-bottom: 22px;
-}
-.hero .badge {
-    display: inline-flex; align-items: center; gap: 8px; font-size: .82rem; color: #BCD6DC;
-    background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14);
-    padding: 4px 12px; border-radius: 999px; margin-bottom: 14px;
-}
-.hero .live { width: 8px; height: 8px; border-radius: 50%; background: var(--low); animation: livepulse 1.6s infinite; }
-.hero .title { font-family: 'Sora', sans-serif; font-weight: 700; font-size: 2.6rem; color: #fff; line-height: 1.1; margin-bottom: 8px; }
-.hero .lead { color: #B3CBD2; font-size: 1.05rem; max-width: 560px; line-height: 1.5; }
-.hero .chips { margin-top: 18px; display: flex; gap: 10px; flex-wrap: wrap; }
-.chip { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15); padding: 5px 13px; border-radius: 999px; font-size: .84rem; color: #E3F1F4; }
-.hero .art-wrap { flex-shrink: 0; width: 250px; }
-svg.art { width: 100%; height: auto; overflow: visible; }
-svg.art.small { max-width: 190px; display: block; margin: 0 auto; }
-
-/* Cards */
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 22px 24px; margin-bottom: 16px; }
-.section-title { font-family: 'Sora', sans-serif; font-weight: 600; font-size: 1.05rem; color: var(--text); margin-bottom: 4px; }
-.section-sub { color: var(--muted); font-size: .92rem; margin-bottom: 10px; }
-.empty { text-align: center; }
-.empty .section-sub { max-width: 330px; margin: 6px auto 0 auto; }
-
-/* Verdict */
-.verdict { display: flex; align-items: center; gap: 18px; border-radius: 20px; padding: 22px 26px; margin-bottom: 16px; }
-.verdict.high { background: linear-gradient(135deg, #FF5A5F, #D6336C); color: #fff; }
-.verdict.low { background: linear-gradient(135deg, #2ED39B, #12A57A); color: #04281D; }
-.verdict .big { font-family: 'Sora', sans-serif; font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
-.verdict .small { opacity: .93; margin-top: 6px; font-size: .97rem; }
-.verdict .v-icon svg { animation: float 2.6s ease-in-out infinite; display: block; }
-
-/* Gauge */
-.gauge { position: relative; max-width: 320px; margin: 0 auto; }
-.gauge svg { width: 100%; height: auto; display: block; }
-.gauge-num { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; }
-.pct { font-family: 'Sora', sans-serif; font-weight: 700; font-size: 2rem; color: var(--text); counter-reset: num var(--num); }
+/* Stamp + ring */
+.stamp { display: inline-block; font-weight: 800; font-size: 1.5rem; letter-spacing: .14em; padding: 8px 20px; border: 4px solid; border-radius: 8px; transform: rotate(-6deg); margin: 6px 0 18px 0; }
+.stamp.high { color: var(--vermilion); border-color: var(--vermilion); }
+.stamp.low { color: var(--emerald); border-color: var(--emerald); }
+.ring { position: relative; width: 190px; height: 190px; margin: 0 auto; }
+.ring svg { width: 100%; height: 100%; display: block; }
+.ring-num { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.pct { font-family: 'DM Serif Display', serif; font-size: 2.6rem; line-height: 1; color: var(--ink); counter-reset: num var(--num); }
 .pct::before { content: counter(num) "%"; }
-.gauge-cap { color: var(--muted); font-size: .85rem; margin-top: -2px; }
-.gauge-foot { display: flex; justify-content: space-between; color: var(--muted); font-size: .8rem; max-width: 320px; margin: 4px auto 0 auto; }
-.gauge-note { text-align: center; color: var(--muted); font-size: .88rem; margin-top: 10px; }
-.garc { stroke-dasharray: 100 100; }
+.ring-cap { color: var(--muted); font-size: .8rem; margin-top: 4px; }
+.arc { stroke-dasharray: 100 100; }
+.arc.high { stroke: var(--vermilion); }
+.arc.watch { stroke: var(--amber); }
+.arc.low { stroke: var(--emerald); }
+.verdict-note { color: var(--muted); font-size: .94rem; margin-top: 14px; line-height: 1.5; }
 
-/* Drivers */
-.drv { display: grid; grid-template-columns: 1fr 1.2fr auto; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .93rem; color: var(--text); }
-.drv:last-child { border-bottom: none; padding-bottom: 0; }
-.drv .bar { height: 9px; border-radius: 6px; background: var(--panel2); overflow: hidden; }
-.drv .bar i { display: block; height: 100%; border-radius: 6px; transform-origin: left; animation: grow .9s cubic-bezier(.2,.8,.2,1) both; }
-.drv .up i { background: var(--high); }
-.drv .down i { background: var(--low); }
-.drv .val { font-family: 'Sora', sans-serif; font-weight: 600; font-size: .85rem; min-width: 64px; text-align: right; }
-.drv .val.up { color: var(--high); }
-.drv .val.down { color: var(--low); }
+/* Diverging drivers */
+.dv-head { display: grid; grid-template-columns: 1fr 1.5fr 64px; gap: 10px; font-size: .76rem; color: var(--muted); margin-bottom: 4px; }
+.dv-head .mid { display: flex; justify-content: space-between; }
+.dv { display: grid; grid-template-columns: 1fr 1.5fr 64px; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); font-size: .92rem; font-weight: 600; }
+.dv .track { position: relative; height: 12px; }
+.dv .track::before { content: ""; position: absolute; left: 50%; top: -5px; bottom: -5px; width: 2px; background: var(--line); }
+.dv .track i { position: absolute; top: 0; height: 100%; border-radius: 6px; animation: growx .9s cubic-bezier(.2,.8,.2,1) both; }
+.dv .track i.up { left: 50%; background: var(--vermilion); transform-origin: left; border-radius: 0 6px 6px 0; }
+.dv .track i.down { right: 50%; background: var(--emerald); transform-origin: right; border-radius: 6px 0 0 6px; }
+.dv .val { text-align: right; font-weight: 800; font-size: .85rem; }
+.dv .val.up { color: var(--vermilion); }
+.dv .val.down { color: var(--emerald); }
 
-/* Scanning */
-.scanbox { text-align: center; }
-.loader { display: inline-flex; gap: 6px; margin-top: 10px; }
-.loader i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: bounce 1s infinite ease-in-out; }
-.loader i:nth-child(2) { animation-delay: .15s; }
-.loader i:nth-child(3) { animation-delay: .3s; }
+/* Risk zones */
+.zones { position: relative; display: flex; height: 34px; border-radius: 10px; overflow: visible; margin: 22px 0 8px 0; }
+.zones .z { display: flex; align-items: center; justify-content: center; font-size: .76rem; font-weight: 800; color: #fff; }
+.zones .z.low { background: var(--emerald); border-radius: 10px 0 0 10px; }
+.zones .z.watch { background: var(--amber); color: #3A2A00; }
+.zones .z.high { background: var(--vermilion); border-radius: 0 10px 10px 0; }
+.zones .mark { position: absolute; top: -9px; width: 4px; height: 52px; background: var(--ink); border-radius: 3px; transform: translateX(-50%); box-shadow: 0 0 0 3px rgba(255,255,255,.9); }
+.zone-foot { display: flex; justify-content: space-between; font-size: .78rem; color: var(--muted); }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.tile { background: #F7FAF9; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.tile .k { color: var(--muted); font-size: .8rem; font-weight: 700; }
+.tile .v { font-family: 'DM Serif Display', serif; font-size: 1.7rem; color: var(--ink); line-height: 1.2; }
+.tile.hi .v { color: var(--vermilion); }
+.tile.lo .v { color: var(--emerald); }
+.note { margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: #FFF4DB; color: #5C4200; font-size: .88rem; font-weight: 600; }
 
-/* Illustration animations */
-.float { animation: float 4s ease-in-out infinite; }
-.ring { transform-origin: center; transform-box: fill-box; animation: ping 3.2s ease-out infinite; }
-.ring.r2 { animation-delay: 1.6s; }
-.sweep2 { animation: sweep2 1s ease-in-out infinite; }
-.blink { animation: blink 2.4s ease-in-out infinite; }
-.blink.b2 { animation-delay: .8s; }
-.blink.b3 { animation-delay: 1.5s; }
-.needle-arc { stroke-dasharray: 100 100; animation: needle 3.6s ease-in-out infinite; }
+/* Scoring animation */
+.prog { height: 8px; border-radius: 6px; background: #E3EAE8; overflow: hidden; margin: 12px 0 16px 0; }
+.prog i { display: block; height: 100%; width: 100%; background: var(--emerald); transform-origin: left; animation: fillbar 1.3s cubic-bezier(.4,0,.2,1) both; }
+.steps { list-style: none; padding: 0; margin: 0; }
+.steps li { display: flex; gap: 10px; align-items: center; padding: 5px 0; color: var(--muted); font-weight: 600; opacity: .35; animation: stepin .4s ease forwards; animation-delay: var(--d); }
+.steps li::before { content: "✓"; width: 22px; height: 22px; border-radius: 50%; background: var(--emerald); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: .8rem; }
 
-@keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
-@keyframes ping { 0% { transform: scale(.85); opacity: .7; } 100% { transform: scale(1.35); opacity: 0; } }
-@keyframes sweep2 { 0% { transform: translateY(0); } 100% { transform: translateY(66px); } }
-@keyframes blink { 0%,100% { opacity: .25; } 50% { opacity: 1; } }
-@keyframes livepulse { 0% { box-shadow: 0 0 0 0 rgba(46,211,155,.6); } 100% { box-shadow: 0 0 0 10px rgba(46,211,155,0); } }
-@keyframes bounce { 0%,80%,100% { transform: scale(.6); opacity: .5; } 40% { transform: scale(1.1); opacity: 1; } }
+/* HTML tables */
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--card); margin-bottom: 12px; }
+table.rt { border-collapse: collapse; width: 100%; font-size: .88rem; }
+table.rt th { text-align: left; padding: 10px 14px; background: #F2F6F5; color: var(--muted); font-weight: 800; font-size: .78rem; white-space: nowrap; border-bottom: 1px solid var(--line); }
+table.rt td { padding: 9px 14px; border-bottom: 1px solid #EBF0EF; color: var(--ink); white-space: nowrap; }
+table.rt tr:last-child td { border-bottom: none; }
+.chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 800; font-size: .78rem; }
+.chip.high { background: #FDE4DF; color: #A82A15; }
+.chip.low { background: #D9F4E8; color: #0A6B4A; }
+.pbar { display: flex; align-items: center; gap: 8px; min-width: 130px; }
+.pbar span { flex: 1; height: 8px; border-radius: 5px; background: #E3EAE8; overflow: hidden; }
+.pbar span i { display: block; height: 100%; border-radius: 5px; }
+.pbar b { font-size: .8rem; min-width: 38px; text-align: right; }
+
+/* Animations */
+.float { animation: float 4.5s ease-in-out infinite; }
+.draw { stroke-dasharray: 140; animation: draw 5s ease-in-out infinite; }
+.end-dot { animation: dotpulse 5s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+.tilt { animation: tilt 6s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+@keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes draw { 0% { stroke-dashoffset: 140; } 55%,90% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 140; } }
+@keyframes dotpulse { 0%,45% { opacity: 0; transform: scale(.4); } 60% { opacity: 1; transform: scale(1.25); } 75%,90% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
+@keyframes tilt { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(10deg); } }
+@keyframes livepulse { 0% { box-shadow: 0 0 0 0 rgba(14,159,110,.55); } 100% { box-shadow: 0 0 0 10px rgba(14,159,110,0); } }
 @keyframes fadein { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@keyframes needle { 0% { stroke-dashoffset: 90; } 50% { stroke-dashoffset: 25; } 100% { stroke-dashoffset: 90; } }
-.card, .verdict { animation: fadein .35s ease both; }
+@keyframes growx { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes fillbar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes stepin { to { opacity: 1; color: var(--ink); } }
 
 @media (max-width: 760px) {
-    .hero { padding: 24px 22px; }
-    .hero .art-wrap { display: none; }
-    .hero .title { font-size: 2rem; }
-    .verdict { flex-direction: column; text-align: center; }
-    .drv { grid-template-columns: 1fr auto; }
-    .drv .bar { grid-column: 1 / -1; order: 3; }
+    .headline { flex-direction: column; align-items: flex-start; }
+    .headline .h { font-size: 2.2rem; }
+    .headline .art-wrap { display: none; }
+    .dv, .dv-head { grid-template-columns: 1fr 1.2fr 56px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 """
@@ -250,15 +240,14 @@ svg.art.small { max-width: 190px; display: block; margin: 0 auto; }
 DYNAMIC_CSS = ""
 for s in "AB":
     DYNAMIC_CSS += f"""
-@keyframes pop{s} {{ 0% {{ transform: scale(.85); opacity: 0; }} 100% {{ transform: scale(1); opacity: 1; }} }}
-@keyframes shake{s} {{ 0%,100% {{ transform: translateX(0); }} 20% {{ transform: translateX(-9px); }} 40% {{ transform: translateX(8px); }} 60% {{ transform: translateX(-5px); }} 80% {{ transform: translateX(3px); }} }}
-@keyframes glow{s} {{ 0% {{ box-shadow: 0 0 0 0 rgba(255,90,95,.55); }} 100% {{ box-shadow: 0 0 0 22px rgba(255,90,95,0); }} }}
-@keyframes garc{s} {{ from {{ stroke-dashoffset: 100; }} to {{ stroke-dashoffset: var(--off); }} }}
+@keyframes slam{s} {{ 0% {{ transform: scale(2.6) rotate(-16deg); opacity: 0; }} 55% {{ transform: scale(.94) rotate(-5deg); opacity: 1; }} 100% {{ transform: scale(1) rotate(-6deg); opacity: 1; }} }}
+@keyframes arc{s} {{ from {{ stroke-dashoffset: 100; }} to {{ stroke-dashoffset: var(--off); }} }}
 @keyframes count{s} {{ from {{ --num: 0; }} to {{ --num: var(--to-num); }} }}
-.verdict.high.p{s} {{ animation: shake{s} .6s ease, glow{s} 1.6s ease-out .6s 2; }}
-.verdict.low.p{s} {{ animation: pop{s} .55s cubic-bezier(.2,1.4,.4,1); }}
-.garc.p{s} {{ animation: garc{s} 1.4s cubic-bezier(.2,.8,.2,1) forwards; }}
-.pct.p{s} {{ animation: count{s} 1.4s cubic-bezier(.2,.8,.2,1) forwards; }}
+@keyframes mark{s} {{ from {{ left: 0%; }} to {{ left: var(--to); }} }}
+.stamp.p{s} {{ animation: slam{s} .6s cubic-bezier(.2,.9,.3,1.2) both; }}
+.arc.p{s} {{ animation: arc{s} 1.4s cubic-bezier(.2,.8,.2,1) .15s both; }}
+.pct.p{s} {{ animation: count{s} 1.4s cubic-bezier(.2,.8,.2,1) .15s both; }}
+.mark.p{s} {{ animation: mark{s} 1.2s cubic-bezier(.2,.8,.2,1) both; }}
 """
 
 st.markdown(f"<style>{STATIC_CSS}{DYNAMIC_CSS}</style>", unsafe_allow_html=True)
@@ -329,17 +318,17 @@ DEFAULT_ROW = {f: SPECS[f]["default"] for f in FEATURES}
 
 
 def high_risk_probability(df):
-    """High-risk probability for every row of df, as a numpy array (or None)."""
+    """High-risk probability for every row of df, as a list (or None)."""
     try:
         proba = model.predict_proba(df)
         classes = list(getattr(model, "classes_", [0, 1]))
         idx = classes.index(1) if 1 in classes else len(classes) - 1
-        return proba[:, idx]
+        return [float(p) for p in proba[:, idx]]
     except Exception:
         pass
     try:
         score = model.decision_function(df)
-        return 1 / (1 + pd.Series(score).apply(lambda z: math.exp(-z)))
+        return [1 / (1 + math.exp(-float(z))) for z in score]
     except Exception:
         return None
 
@@ -358,10 +347,45 @@ def risk_drivers(row, base_prob, top=5):
     probs = high_risk_probability(pd.DataFrame(rows, columns=FEATURES))
     if probs is None:
         return []
-    out = [(n, base_prob - float(p)) for n, p in zip(names, probs)]
+    out = [(n, base_prob - p) for n, p in zip(names, probs)]
     out = [(n, d) for n, d in out if abs(d) >= 0.005]
     out.sort(key=lambda x: abs(x[1]), reverse=True)
     return out[:top]
+
+
+def zone_of(p, thr):
+    if p >= thr:
+        return "high"
+    if p >= 0.6 * thr:
+        return "watch"
+    return "low"
+
+
+def html_table(df, thr, prob_col=None, chip_col=None, limit=100):
+    shown = df.head(limit)
+    head = "".join(f"<th>{escape(str(c))}</th>" for c in shown.columns)
+    body = ""
+    for _, r in shown.iterrows():
+        tds = ""
+        for c in shown.columns:
+            v = r[c]
+            if c == prob_col:
+                p = float(v)
+                z = {"high": "var(--vermilion)", "watch": "var(--amber)", "low": "var(--emerald)"}[zone_of(p, thr)]
+                tds += (f'<td><div class="pbar"><span><i style="width:{p * 100:.0f}%;background:{z}"></i></span>'
+                        f'<b>{p:.0%}</b></div></td>')
+            elif c == chip_col:
+                cls = "high" if str(v).lower().startswith("high") else "low"
+                tds += f'<td><span class="chip {cls}">{escape(str(v))}</span></td>'
+            elif isinstance(v, float):
+                tds += f"<td>{v:.4g}</td>"
+            else:
+                tds += f"<td>{escape(str(v))}</td>"
+        body += f"<tr>{tds}</tr>"
+    html = f'<div class="tablewrap"><table class="rt"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
+    if len(df) > limit:
+        html += f'<div class="sub">Showing the first {limit} of {len(df)} rows. Download the CSV for all rows.</div>'
+    return H(html)
 
 
 # ----------------------------------------------------------------------------
@@ -385,52 +409,25 @@ def use_typical():
 
 
 # ----------------------------------------------------------------------------
-# Sidebar
-# ----------------------------------------------------------------------------
-with st.sidebar:
-    st.markdown(
-        H("""
-        <div class="brand">
-          <svg viewBox="0 0 40 40" width="36" height="36" xmlns="http://www.w3.org/2000/svg">
-            <rect width="40" height="40" rx="11" fill="#19C3B1"/>
-            <path d="M20 7 L32 12 V21 C32 28 26 33 20 35 C14 33 8 28 8 21 V12 Z" fill="#04202A"/>
-            <path d="M14 20 L18.5 24.5 L26 16" fill="none" stroke="#19C3B1" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          <span class="name">RiskGuard</span>
-        </div>
-        """),
-        unsafe_allow_html=True,
-    )
-    st.markdown('<div class="side-title">Settings</div>', unsafe_allow_html=True)
-    threshold = st.slider(
-        "High-risk threshold", 0.05, 0.95, 0.50, 0.05,
-        help="A customer is marked HIGH RISK when the probability reaches this value. "
-             "Lower it to catch more risky customers (more false alarms). Raise it to be stricter.",
-    )
-    input_style = st.radio("Numeric inputs", ["Sliders", "Number boxes"], horizontal=True)
-
-    st.divider()
-    st.markdown('<div class="side-title">Quick actions</div>', unsafe_allow_html=True)
-    st.button("↺ Use typical values", on_click=use_typical, use_container_width=True)
-    st.caption("Resets every field to the default value from your input schema.")
-
-# ----------------------------------------------------------------------------
-# Hero
+# Top bar + headline
 # ----------------------------------------------------------------------------
 st.markdown(
     H(f"""
-    <div class="hero">
+    <div class="topbar">
+      <div class="brand">
+        <svg viewBox="0 0 40 40" width="34" height="34" xmlns="http://www.w3.org/2000/svg">
+          <path d="M20 4 L34 10 V21 C34 29 27 35 20 37 C13 35 6 29 6 21 V10 Z" fill="#0F2A2E"/>
+          <path d="M12 23 L17 18 L21 21 L28 13" fill="none" stroke="#0E9F6E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        RiskGuard
+      </div>
+      <div class="status"><i></i> Model ready · {len(FEATURES)} inputs</div>
+    </div>
+    <div class="headline">
       <div>
-        <div class="badge"><span class="live"></span> Model ready · {len(FEATURES)} inputs</div>
-        <div class="title">RiskGuard</div>
-        <div class="lead">Enter customer details and get the probability of High Risk,
-        with a clear gauge and the inputs that matter most.</div>
-        <div class="chips">
-          <span class="chip">Risk gauge</span>
-          <span class="chip">Top risk drivers</span>
-          <span class="chip">Bulk CSV check</span>
-          <span class="chip">Adjustable threshold</span>
-        </div>
+        <div class="h">Know a customer's risk before you decide.</div>
+        <div class="lead">Enter the customer's details to see the chance of High Risk,
+        where it falls on the risk scale, and which inputs move it most.</div>
       </div>
       <div class="art-wrap">{HERO_SVG}</div>
     </div>
@@ -438,19 +435,29 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-tab_predict, tab_bulk, tab_history, tab_help = st.tabs(
-    ["🛡️ Predict", "📂 Bulk check", "🕘 History", "💡 Help"]
-)
+with st.expander("⚙️ Settings"):
+    s1, s2, s3 = st.columns([2, 1.4, 1])
+    threshold = s1.slider(
+        "High-risk threshold", 0.05, 0.95, 0.50, 0.05,
+        help="A customer is marked High Risk when the probability reaches this value. "
+             "Lower it to catch more risky customers (more false alarms). Raise it to be stricter.",
+    )
+    input_style = s2.radio("Numeric inputs", ["Sliders", "Number boxes"], horizontal=True)
+    s3.markdown("<div style='height:1.7rem'></div>", unsafe_allow_html=True)
+    s3.button("↺ Typical values", on_click=use_typical, use_container_width=True,
+              help="Reset every field to the default value from the input schema.")
+
+tab_assess, tab_bulk, tab_history, tab_guide = st.tabs(["Assess", "Bulk upload", "History", "Guide"])
 
 
 # ----------------------------------------------------------------------------
-# Predict tab
+# Assess tab
 # ----------------------------------------------------------------------------
-def render_inputs(features, container):
-    cols = container.columns(2)
+def render_inputs(features):
+    cols = st.columns(3)
     for i, f in enumerate(features):
         spec = SPECS[f]
-        col = cols[i % 2]
+        col = cols[i % 3]
         if spec["kind"] == "numeric":
             hint = f"Allowed range: {spec['lo']:g} to {spec['hi']:g}"
             if input_style == "Sliders":
@@ -463,65 +470,60 @@ def render_inputs(features, container):
             col.selectbox(pretty(f), options=spec["choices"], key=key_of(f))
 
 
-def gauge_html(prob, thr, phase):
+def ring_html(prob, thr, phase, zone):
     pct = round(prob * 100)
     off = 100 - pct
-    # threshold tick on the arc
-    ang = math.pi * thr
-    x1, y1 = 110 - 78 * math.cos(ang), 110 - 78 * math.sin(ang)
-    x2, y2 = 110 - 102 * math.cos(ang), 110 - 102 * math.sin(ang)
-    arc = "M20 110 A90 90 0 0 1 200 110"
+    theta = -math.pi / 2 + 2 * math.pi * thr
+    x1, y1 = 70 + 46 * math.cos(theta), 70 + 46 * math.sin(theta)
+    x2, y2 = 70 + 66 * math.cos(theta), 70 + 66 * math.sin(theta)
     return H(f"""
-    <div class="gauge">
-      <svg viewBox="0 0 220 125" xmlns="http://www.w3.org/2000/svg">
-        <defs><linearGradient id="gg" x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0" stop-color="#2ED39B"/><stop offset=".5" stop-color="#FFB547"/><stop offset="1" stop-color="#FF5A5F"/>
-        </linearGradient></defs>
-        <path d="{arc}" fill="none" stroke="#22364A" stroke-width="16" stroke-linecap="round" pathLength="100"/>
-        <path class="garc p{phase}" d="{arc}" fill="none" stroke="url(#gg)" stroke-width="16" stroke-linecap="round"
-              pathLength="100" style="stroke-dashoffset:{off}; --off:{off};"/>
-        <line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="#E6EEF5" stroke-width="3" stroke-linecap="round"/>
+    <div class="ring">
+      <svg viewBox="0 0 140 140" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="70" cy="70" r="54" fill="none" stroke="#E3EAE8" stroke-width="14" pathLength="100"/>
+        <circle class="arc {zone} p{phase}" cx="70" cy="70" r="54" fill="none" stroke-width="14" stroke-linecap="round"
+                pathLength="100" transform="rotate(-90 70 70)" style="stroke-dashoffset:{off}; --off:{off};"/>
+        <line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="#0F2A2E" stroke-width="3" stroke-linecap="round"/>
       </svg>
-      <div class="gauge-num"><div class="pct p{phase}" style="--num:{pct}; --to-num:{pct};"></div><div class="gauge-cap">High risk probability</div></div>
+      <div class="ring-num"><div class="pct p{phase}" style="--num:{pct}; --to-num:{pct};"></div>
+      <div class="ring-cap">chance of high risk</div></div>
     </div>
-    <div class="gauge-foot"><span>Low</span><span>Threshold {thr:.0%}</span><span>High</span></div>
     """)
 
 
-with tab_predict:
-    left, right = st.columns([1.15, 1], gap="large")
-
-    with left:
+with tab_assess:
+    with st.container(border=True):
+        st.markdown('<div class="sec">Customer profile</div><div class="sub">Set the details below. Hover the ? icon on any field to see its allowed range.</div>', unsafe_allow_html=True)
         if NUMERIC:
-            st.markdown('<div class="section-title">Customer numbers</div><div class="section-sub">Drag a slider or type a value.</div>', unsafe_allow_html=True)
-            render_inputs(NUMERIC, st)
+            render_inputs(NUMERIC)
         if CATEGORICAL:
-            st.markdown('<div class="section-title" style="margin-top:18px;">Customer categories</div><div class="section-sub">Choose the option that fits best.</div>', unsafe_allow_html=True)
-            render_inputs(CATEGORICAL, st)
-        predict = st.button("Predict risk", type="primary", use_container_width=True)
+            render_inputs(CATEGORICAL)
+        predict = st.button("Assess risk", type="primary", use_container_width=True)
 
     values = {f: st.session_state[key_of(f)] for f in FEATURES}
+    result_area = st.container()
 
     if predict:
-        scan_slot = right.empty()
+        scan_slot = result_area.empty()
         scan_slot.markdown(
             H(f"""
-            <div class="card scanbox">
-              {SCAN_SVG}
-              <div class="section-title">Analyzing customer profile</div>
-              <div class="section-sub">Running the model on {len(FEATURES)} inputs</div>
-              <div class="loader"><i></i><i></i><i></i></div>
+            <div class="card">
+              <div class="sec">Scoring this profile</div>
+              <div class="prog"><i></i></div>
+              <ul class="steps">
+                <li style="--d:.1s">Reading {len(FEATURES)} inputs</li>
+                <li style="--d:.5s">Applying the model</li>
+                <li style="--d:.9s">Finding what moves the result</li>
+              </ul>
             </div>
             """),
             unsafe_allow_html=True,
         )
-        time.sleep(1.0)
+        time.sleep(1.4)
         try:
-            input_df = pd.DataFrame([values], columns=FEATURES)
-            probs = high_risk_probability(input_df)
+            probs = high_risk_probability(pd.DataFrame([values], columns=FEATURES))
             if probs is None:
                 raise ValueError("This model does not provide probabilities.")
-            prob = float(probs[0])
+            prob = probs[0]
             drivers = risk_drivers(values, prob)
             scan_slot.empty()
             st.session_state["run_count"] += 1
@@ -529,30 +531,28 @@ with tab_predict:
                 "prob": prob, "thr": threshold, "values": values,
                 "drivers": drivers, "n": st.session_state["run_count"],
             }
-            verdict = "High risk" if prob >= threshold else "Low risk"
             st.session_state["history"].append({
                 "Time": datetime.now().strftime("%H:%M:%S"),
-                "Verdict": verdict,
+                "Verdict": "High risk" if prob >= threshold else "Low risk",
                 "High risk probability": round(prob, 4),
                 "Threshold": threshold,
                 **values,
             })
-            st.toast(verdict, icon="🚨" if prob >= threshold else "✅")
         except Exception as error:
             scan_slot.empty()
             st.session_state["result"] = None
             st.error(f"Prediction failed: {error}")
 
-    with right:
+    with result_area:
         res = st.session_state["result"]
         if res is None:
             st.markdown(
                 H(f"""
                 <div class="card empty">
                   {EMPTY_SVG}
-                  <div class="section-title" style="margin-top:8px;">Your result will appear here</div>
-                  <div class="section-sub">Set the customer details on the left,
-                  then press Predict risk.</div>
+                  <div class="sec" style="margin-top:10px;">No assessment yet</div>
+                  <div class="sub">Fill in the profile above and press Assess risk.
+                  Your report will appear here.</div>
                 </div>
                 """),
                 unsafe_allow_html=True,
@@ -560,72 +560,97 @@ with tab_predict:
         else:
             prob, thr = res["prob"], res["thr"]
             phase = "AB"[res["n"] % 2]
+            zone = zone_of(prob, thr)
             is_high = prob >= thr
-            if is_high:
-                cls, icon = "high", HIGH_ICON
-                title = "High risk"
-                sub = "Review this customer closely before taking any decision."
-            else:
-                cls, icon = "low", LOW_ICON
-                title = "Low risk"
-                sub = "No strong risk signal from the model for this profile."
-            st.markdown(
-                H(f"""
-                <div class="verdict {cls} p{phase}">
-                  <div class="v-icon">{icon}</div>
-                  <div><div class="big">{title}</div><div class="small">{sub}</div></div>
-                </div>
-                """),
-                unsafe_allow_html=True,
-            )
+            pct = round(prob * 100)
 
-            note = ""
-            if abs(prob - thr) <= 0.08:
-                note = '<div class="gauge-note">Borderline case: the probability is very close to the threshold.</div>'
-            st.markdown(
-                H(f'<div class="card">{gauge_html(prob, thr, phase)}{note}</div>'),
-                unsafe_allow_html=True,
-            )
+            ca, cb, cc = st.columns([1, 1.15, 1], gap="medium")
 
-            m1, m2 = st.columns(2)
-            m1.metric("High risk probability", f"{prob:.1%}")
-            m2.metric("Low risk probability", f"{1 - prob:.1%}")
-
-            if res["drivers"]:
-                biggest = max(abs(d) for _, d in res["drivers"])
-                rows = ""
-                for name, delta in res["drivers"]:
-                    direction = "up" if delta > 0 else "down"
-                    width = max(6, round(abs(delta) / biggest * 100))
-                    rows += (
-                        f'<div class="drv"><span>{pretty(name)}</span>'
-                        f'<div class="bar {direction}"><i style="width:{width}%"></i></div>'
-                        f'<span class="val {direction}">{delta * 100:+.1f} pts</span></div>'
-                    )
+            with ca:
+                label = "HIGH RISK" if is_high else "LOW RISK"
+                cls = "high" if is_high else "low"
+                note = ("Review this customer closely before taking any decision."
+                        if is_high else "The model sees no strong risk signal for this profile.")
                 st.markdown(
                     H(f"""
-                    <div class="card">
-                      <div class="section-title">What moves this result</div>
-                      <div class="section-sub">Effect of each input compared with a typical customer.
-                      Red raises the risk, green lowers it.</div>
-                      {rows}
+                    <div class="card center">
+                      <div class="stamp {cls} p{phase}">{label}</div>
+                      {ring_html(prob, thr, phase, zone)}
+                      <div class="verdict-note">{note}</div>
                     </div>
                     """),
                     unsafe_allow_html=True,
                 )
-            else:
-                st.caption("All inputs match the typical values, so no single input stands out.")
+
+            with cb:
+                if res["drivers"]:
+                    biggest = max(abs(d) for _, d in res["drivers"])
+                    rows = ""
+                    for name, delta in res["drivers"]:
+                        direction = "up" if delta > 0 else "down"
+                        width = max(4, round(abs(delta) / biggest * 50))
+                        rows += (
+                            f'<div class="dv"><span>{escape(pretty(name))}</span>'
+                            f'<div class="track"><i class="{direction}" style="width:{width}%"></i></div>'
+                            f'<span class="val {direction}">{delta * 100:+.1f} pts</span></div>'
+                        )
+                    body = (
+                        '<div class="dv-head"><span></span><div class="mid"><span>lowers risk</span>'
+                        f'<span>raises risk</span></div><span></span></div>{rows}'
+                    )
+                else:
+                    body = '<div class="sub">All inputs match the typical values, so no single input stands out.</div>'
+                st.markdown(
+                    H(f"""
+                    <div class="card">
+                      <div class="sec">What moves this result</div>
+                      <div class="sub">Change in risk compared with a typical customer.</div>
+                      {body}
+                    </div>
+                    """),
+                    unsafe_allow_html=True,
+                )
+
+            with cc:
+                lw = round(0.6 * thr * 100)
+                ww = round(0.4 * thr * 100)
+                hw = 100 - lw - ww
+                at = max(1, min(99, pct))
+                border = ""
+                if abs(prob - thr) <= 0.08:
+                    border = '<div class="note">Borderline: the probability is very close to the threshold.</div>'
+                st.markdown(
+                    H(f"""
+                    <div class="card">
+                      <div class="sec">Where it falls</div>
+                      <div class="sub">Threshold is {thr:.0%}. Above it a customer is marked High Risk.</div>
+                      <div class="zones">
+                        <span class="z low" style="width:{lw}%">{"Low" if lw >= 14 else ""}</span>
+                        <span class="z watch" style="width:{ww}%">{"Watch" if ww >= 14 else ""}</span>
+                        <span class="z high" style="width:{hw}%">{"High" if hw >= 14 else ""}</span>
+                        <i class="mark p{phase}" style="left:{at}%; --to:{at}%;"></i>
+                      </div>
+                      <div class="zone-foot"><span>0%</span><span>100%</span></div>
+                      <div class="tiles">
+                        <div class="tile hi"><div class="k">High risk</div><div class="v">{prob:.1%}</div></div>
+                        <div class="tile lo"><div class="k">Low risk</div><div class="v">{1 - prob:.1%}</div></div>
+                      </div>
+                      {border}
+                    </div>
+                    """),
+                    unsafe_allow_html=True,
+                )
 
             st.caption(
-                f"Threshold used: {thr:.0%}. Validate the model and threshold before using it "
-                "for real credit or financial decisions."
+                "This is a model estimate, not a guarantee. Validate the model and threshold "
+                "before using it for real credit or financial decisions."
             )
 
 # ----------------------------------------------------------------------------
-# Bulk check tab
+# Bulk upload tab
 # ----------------------------------------------------------------------------
 with tab_bulk:
-    st.markdown('<div class="section-title">Check many customers at once</div><div class="section-sub">Upload a CSV with one row per customer. Extra columns are kept in the download.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sec">Assess many customers at once</div><div class="sub">Upload a CSV with one row per customer. Extra columns are kept in the download.</div>', unsafe_allow_html=True)
 
     template = pd.DataFrame([DEFAULT_ROW], columns=FEATURES)
     st.download_button(
@@ -662,17 +687,22 @@ with tab_bulk:
                         st.error("This model does not provide probabilities.")
                     else:
                         out = good.copy()
-                        out["high_risk_probability"] = [round(float(p), 4) for p in probs]
+                        out["high_risk_probability"] = [round(p, 4) for p in probs]
                         out["prediction"] = ["High risk" if p >= threshold else "Low risk" for p in probs]
                         n_high = int((out["prediction"] == "High risk").sum())
-                        b1, b2, b3 = st.columns(3)
-                        b1.metric("Customers scored", len(out))
-                        b2.metric("High risk", n_high)
-                        b3.metric("Low risk", len(out) - n_high)
-                        st.dataframe(
-                            out, hide_index=True, use_container_width=True,
-                            column_config={"high_risk_probability": st.column_config.ProgressColumn(
-                                "High risk probability", min_value=0.0, max_value=1.0, format="%.2f")},
+                        st.markdown(
+                            H(f"""
+                            <div class="tiles" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px;">
+                              <div class="tile"><div class="k">Customers scored</div><div class="v">{len(out)}</div></div>
+                              <div class="tile hi"><div class="k">High risk</div><div class="v">{n_high}</div></div>
+                              <div class="tile lo"><div class="k">Low risk</div><div class="v">{len(out) - n_high}</div></div>
+                            </div>
+                            """),
+                            unsafe_allow_html=True,
+                        )
+                        st.markdown(
+                            html_table(out, threshold, prob_col="high_risk_probability", chip_col="prediction"),
+                            unsafe_allow_html=True,
                         )
                         st.download_button(
                             "Download results (CSV)", out.to_csv(index=False).encode("utf-8"),
@@ -686,17 +716,27 @@ with tab_history:
     hist = st.session_state["history"]
     if not hist:
         st.markdown(
-            H(f'<div class="card empty">{EMPTY_SVG}<div class="section-title">No predictions yet</div>'
-              '<div class="section-sub">Every prediction you make is saved here for this session.</div></div>'),
+            H(f'<div class="card empty">{EMPTY_SVG}<div class="sec" style="margin-top:10px;">No assessments yet</div>'
+              '<div class="sub">Every assessment you run is saved here for this session.</div></div>'),
             unsafe_allow_html=True,
         )
     else:
         df = pd.DataFrame(hist)
-        h1, h2, h3 = st.columns(3)
-        h1.metric("Predictions", len(df))
-        h2.metric("High risk", int((df["Verdict"] == "High risk").sum()))
-        h3.metric("Low risk", int((df["Verdict"] == "Low risk").sum()))
-        st.dataframe(df.iloc[::-1], hide_index=True, use_container_width=True)
+        n_high = int((df["Verdict"] == "High risk").sum())
+        st.markdown(
+            H(f"""
+            <div class="tiles" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px;">
+              <div class="tile"><div class="k">Assessments</div><div class="v">{len(df)}</div></div>
+              <div class="tile hi"><div class="k">High risk</div><div class="v">{n_high}</div></div>
+              <div class="tile lo"><div class="k">Low risk</div><div class="v">{len(df) - n_high}</div></div>
+            </div>
+            """),
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            html_table(df.iloc[::-1], threshold, prob_col="High risk probability", chip_col="Verdict"),
+            unsafe_allow_html=True,
+        )
         d1, d2 = st.columns(2)
         d1.download_button(
             "Download history (CSV)", df.to_csv(index=False).encode("utf-8"),
@@ -707,23 +747,24 @@ with tab_history:
             st.rerun()
 
 # ----------------------------------------------------------------------------
-# Help tab
+# Guide tab
 # ----------------------------------------------------------------------------
-with tab_help:
+with tab_guide:
     st.markdown("#### How to use RiskGuard")
     st.markdown(
         """
 1. Set the customer details with sliders and dropdowns.
-2. Press **Predict risk** to see the verdict, the gauge and the inputs that matter most.
-3. Use **Bulk check** to score a whole CSV file at once.
-4. Use the **threshold** in the sidebar to make the alert stricter or more relaxed.
+2. Press **Assess risk** to get the verdict, the probability ring and the report.
+3. Use **Bulk upload** to score a whole CSV file at once.
+4. Open **Settings** to make the alert stricter or more relaxed with the threshold.
         """
     )
-    st.markdown("#### Reading the result")
+    st.markdown("#### Reading the report")
     st.markdown(
         """
-- **Gauge**: the model's probability that the customer is High Risk. The white tick marks your threshold.
-- **What moves this result**: each bar shows how much the probability would change if that input had its typical value. Red inputs raise the risk, green inputs lower it.
+- **Stamp and ring**: the verdict, and the model's probability that the customer is High Risk. The dark tick on the ring is your threshold.
+- **What moves this result**: each bar shows how the probability would change if that input had its typical value. Bars to the right raise the risk, bars to the left lower it.
+- **Where it falls**: the scale is split into Low, Watch and High zones around your threshold. The dark marker shows this customer.
 - **Borderline**: the probability is within a few points of the threshold, so treat the verdict with care.
         """
     )
